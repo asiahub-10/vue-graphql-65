@@ -1,32 +1,123 @@
 <script setup lang="ts">
+declare const bootstrap: any;
 import axios from 'axios';
 import { ref } from 'vue';
 interface User {
   id: number;
   name: string;
   email: string;
-  password: string;
+  password?: string;
 }
 const items = ref<User[]>([]);
-
+const user = ref<User>({
+  id: 0,
+  name: '',
+  email: '',
+});
+const userDelete = ref(false);
   const baseurl = "http://127.0.0.1:8000/graphql";
-  axios.post(baseurl, {
-    query: `query {
-                    users
+  function getAllUsers(){
+    axios.post(baseurl, {
+      query: `query {
+                      users
+                      {
+                        id
+                        name
+                        email
+                      }
+                  }`
+    })
+    .then((response) => {
+      console.log(response.data.data.users);
+      items.value = response.data.data.users
+    })
+    .catch((error) => {
+      console.error(error);
+    })
+  }
+  getAllUsers();
+  function getUserById(userId: number) {
+    // alert(id)
+    axios.post(baseurl, {
+    query: `query($id: Int!) {
+                    user(id: $id)
                     {
                       id
                       name
                       email
                     }
-                }`
-  })
-  .then((response) => {
-    console.log(response.data.data.users);
-    items.value = response.data.data.users
-  })
-  .catch((error) => {
-    console.error(error);
-  })
+                }`,
+    variables: {
+      id: userId
+    }
+    })
+    .then((response) => {
+      console.log(response.data.data.user);
+      user.value = response.data.data.user
+      // Create a new Bootstrap modal instance
+      const modal = new bootstrap.Modal(document.getElementById('detailsModal'));      
+      // Show the modal
+      modal.show();
+    })
+    .catch((error) => {
+      console.error(error);
+    })
+  }
+  function createUser() {
+    // console.log(user.value);
+    axios.post(baseurl, {
+      query: `mutation($name: String!, $email: String!, $password: String!) {
+                      createUser(name: $name, email: $email, password: $password)
+                      {
+                        id
+                        name
+                        email
+                      }
+                  }`,
+      variables: {
+        name: user.value.name,
+        email: user.value.email,
+        password: user.value.password
+      }
+    })
+    .then((response) => {
+      console.log(response.data);
+      const modal = bootstrap.Modal.getInstance(document.getElementById('createModal'));
+      modal.hide();
+      alert('User created successfully');
+      getAllUsers();
+      user.value = {
+        id: 0,
+        name: '',
+        email: '',
+      };
+    })
+    .catch((error) => {
+      console.error(error);
+    })
+  }
+  function deleteUser(userId: number) {
+    userDelete.value = window.confirm("Are you sure you want to delete this user?");
+    if(userDelete.value){
+      // alert("User " + userId + " deleted successfully");
+      axios.post(baseurl, {
+        query: `mutation($id: Int!) {
+                        deleteUser(id: $id)
+                    }`,
+        variables: {
+          id: userId
+        }
+      })
+      .then((response) => {
+        console.log(response.data);
+        alert(response.data.data.deleteUser);
+        getAllUsers();
+      })
+      .catch((error) => {
+        console.error(error);
+      })
+    }
+  }
 </script>
 
 <template>
@@ -108,6 +199,7 @@ const items = ref<User[]>([]);
         </div>
       </header>
       <main>
+        <button class="btn btn-dark" data-bs-toggle="modal" data-bs-target="#createModal">Add New User</button>
         <div class="table-responsive">
           <table class="table">
             <thead>
@@ -125,9 +217,9 @@ const items = ref<User[]>([]);
                 <td>{{ u.email }}</td>
                 <td>
                   <div class="d-flex gap-1">
-                    <button type="button" class="btn btn-sm btn-outline-info">Details</button>
+                    <button type="button" class="btn btn-sm btn-outline-info" @click="getUserById(u.id)">Details</button>
                     <button type="button" class="btn btn-sm btn-outline-primary">Edit</button>
-                    <button type="button" class="btn btn-sm btn-outline-danger">Delete</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" @click="deleteUser(u.id)">Delete</button>
                   </div>
                 </td>
               </tr>
@@ -234,5 +326,70 @@ const items = ref<User[]>([]);
           </div>
         </div>
       </footer>
+    </div>
+    <!-- Modal Details -->
+    <div class="modal fade" id="detailsModal" tabindex="-1">
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h1 class="modal-title fs-5" id="exampleModalLabel">User Details</h1>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <table class="table table-striped">
+              <tr>
+                <th>ID</th>
+                <td>{{ user.id }}</td>
+              </tr>
+              <tr>
+                <th>Name</th>
+                <td>{{ user.name }}</td>
+              </tr>
+              <tr>
+                <th>Email</th>
+                <td>{{ user.email }}</td>
+              </tr>
+            </table>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- Modal Create -->
+    <div class="modal fade" id="createModal" tabindex="-1">
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h1 class="modal-title fs-5" id="exampleModalLabel">Create New User</h1>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <form class="row g-3" @submit.prevent="createUser">
+              <div class="col-md-6">
+                <label for="name" class="col-form-label">Name:</label>
+                <input type="text" class="form-control" id="name" v-model="user.name">
+              </div>
+              <div class="col-md-6">
+                <label for="email" class="col-form-label">Email:</label>
+                <input type="email" class="form-control" id="email" v-model="user.email">
+              </div>
+              <div class="col-md-6">
+                <label for="password" class="col-form-label">Password:</label>
+                <input type="password" class="form-control" id="password" v-model="user.password">
+              </div>
+              <div class="col-md-6">
+                <label for="password" class="col-form-label">Confirm Password:</label>
+                <input type="password" class="form-control" v-model="user.password">
+              </div>
+              <div class="text-end">
+                <button type="button" class="btn btn-secondary me-2 mb-2" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary mb-2">Save</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
     </div>
 </template>
